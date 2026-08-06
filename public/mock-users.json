@@ -1,0 +1,9 @@
+[
+  {
+    "id": 1,
+    "username": "hoang",
+    "email": "hoangthinh291204@gmail.com",
+    "password": "123456",
+    "is_admin": true
+  }
+]

@@ -38,8 +38,18 @@ db.exec(`
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
   )
 `)
+
+// Serve the built React app from dist in production mode
+app.use(express.static(join(__dirname, 'dist')))
 try { db.exec('ALTER TABLE users ADD COLUMN reset_token TEXT') } catch {}
 try { db.exec('ALTER TABLE users ADD COLUMN reset_token_expires INTEGER') } catch {}
+
+app.get(/.*/, (req, res) => {
+  if (req.path.startsWith('/api')) {
+    return res.status(404).json({ error: 'Không tìm thấy API' })
+  }
+  res.sendFile(join(__dirname, 'dist', 'index.html'))
+})
 
 const JWT_SECRET = process.env.JWT_SECRET || 'trendiq-local-secret-2024'
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173'

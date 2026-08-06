@@ -1,0 +1,15 @@
+name = "stock-trend-app1"
+account_id = "6429d431921b2f141b64c941cfc61d99"
+main = "worker.js"
+compatibility_date = "2026-08-06"
+site = { bucket = "./dist" }
+
+kv_namespaces = [
+  { binding = "__STATIC_CONTENT", id = "cfbba7c8478543eda7ce3987ddf030d2" }
+]
+
+[vars]
+API_BASE = "https://YOUR_PUBLIC_BACKEND_URL"
+
+# Nếu bạn sử dụng custom domain, thêm route ở đây:
+# routes = ["example.com/*"]
