@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { useNavigate } from "react-router-dom"
+import { useNavigate, Link } from "react-router-dom"
 import { useAuth } from "./AuthContext"
 
 const C = {
@@ -94,6 +94,14 @@ export default function LoginPage() {
             )}
             <Input label="Email" type="email" value={email} onChange={setEmail} placeholder="example@email.com" />
             <Input label="Mật khẩu" type="password" value={password} onChange={setPassword} placeholder="Ít nhất 6 ký tự" />
+
+            {mode === "login" && (
+              <div style={{ textAlign: "right", marginTop: -8, marginBottom: 16 }}>
+                <Link to="/forgot-password" style={{ color: C.muted, fontSize: 12, textDecoration: "none" }}>
+                  Quên mật khẩu?
+                </Link>
+              </div>
+            )}
 
             {error && (
               <div style={{

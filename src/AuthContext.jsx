@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useEffect } from "react"
-import { supabase } from "./supabase"
+import { apiFetch } from "./api"
 
 const AuthContext = createContext(null)
 
@@ -7,42 +7,35 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
   const [loading, setLoading] = useState(true)
 
-  const fetchProfile = async (authUser) => {
-    const { data } = await supabase.from("profiles").select("*").eq("id", authUser.id).single()
-    if (data) {
-      setUser({ id: data.id, username: data.username, email: data.email, is_admin: data.is_admin })
-    }
-  }
-
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session?.user) fetchProfile(session.user).finally(() => setLoading(false))
-      else setLoading(false)
-    })
-
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
-      if (session?.user) await fetchProfile(session.user)
-      else setUser(null)
-    })
-
-    return () => subscription.unsubscribe()
+    const token = localStorage.getItem("token")
+    if (!token) { setLoading(false); return }
+    apiFetch("/api/auth/me")
+      .then(({ user }) => setUser(user))
+      .catch(() => localStorage.removeItem("token"))
+      .finally(() => setLoading(false))
   }, [])
 
   const login = async (email, password) => {
-    const { error } = await supabase.auth.signInWithPassword({ email, password })
-    if (error) throw error
+    const { token, user } = await apiFetch("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email, password }),
+    })
+    localStorage.setItem("token", token)
+    setUser(user)
   }
 
   const register = async (username, email, password) => {
-    const { error } = await supabase.auth.signUp({
-      email, password,
-      options: { data: { username } },
+    const { token, user } = await apiFetch("/api/auth/register", {
+      method: "POST",
+      body: JSON.stringify({ username, email, password }),
     })
-    if (error) throw error
+    localStorage.setItem("token", token)
+    setUser(user)
   }
 
-  const logout = async () => {
-    await supabase.auth.signOut()
+  const logout = () => {
+    localStorage.removeItem("token")
     setUser(null)
   }
 

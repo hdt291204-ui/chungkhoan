@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useAuth } from "./AuthContext";
 import Navbar from "./Navbar";
@@ -14,9 +14,48 @@ const C = {
   text: "#e2e8f0", muted: "#64748b", blue: "#3b82f6", purple: "#a855f7",
 };
 
+const SEED_PRICES = {
+  VNINDEX: 1250, VCB: 88, BID: 48, CTG: 36, TCB: 24, MBB: 22, VPB: 19, STB: 33, HDB: 26, ACB: 25, SHB: 12,
+  VIC: 48, VHM: 42, VRE: 20, HPG: 25, GVR: 32, MSN: 68, MWG: 55, PLX: 38, GAS: 72, POW: 12,
+  FPT: 132, VJC: 95, SAB: 58, VNM: 62, BVH: 42, SSI: 30, PDR: 20, NVL: 12, KDH: 34, BCM: 58,
+};
+
+const TICKERS = [
+  { code: "VNINDEX", name: "VN-Index" },
+  { code: "VCB", name: "Vietcombank" },
+  { code: "BID", name: "BIDV" },
+  { code: "CTG", name: "VietinBank" },
+  { code: "TCB", name: "Techcombank" },
+  { code: "MBB", name: "MB Bank" },
+  { code: "VPB", name: "VPBank" },
+  { code: "STB", name: "Sacombank" },
+  { code: "HDB", name: "HDBank" },
+  { code: "ACB", name: "ACB" },
+  { code: "SHB", name: "SHB" },
+  { code: "VIC", name: "Vingroup" },
+  { code: "VHM", name: "Vinhomes" },
+  { code: "VRE", name: "Vincom Retail" },
+  { code: "HPG", name: "Hòa Phát" },
+  { code: "GVR", name: "Cao su Việt Nam" },
+  { code: "MSN", name: "Masan Group" },
+  { code: "MWG", name: "Thế Giới Di Động" },
+  { code: "PLX", name: "Petrolimex" },
+  { code: "GAS", name: "PV Gas" },
+  { code: "POW", name: "PV Power" },
+  { code: "FPT", name: "FPT Corp" },
+  { code: "VJC", name: "Vietjet Air" },
+  { code: "SAB", name: "Sabeco" },
+  { code: "VNM", name: "Vinamilk" },
+  { code: "BVH", name: "Bảo Việt" },
+  { code: "SSI", name: "SSI Securities" },
+  { code: "PDR", name: "Phát Đạt" },
+  { code: "NVL", name: "Novaland" },
+  { code: "KDH", name: "Khang Điền" },
+  { code: "BCM", name: "Becamex IDC" },
+];
+
 function generateStockData(ticker, days = 120) {
-  const seeds = { VNINDEX: 1200, VIC: 48, VHM: 42, VCB: 88, HPG: 25, MWG: 55 };
-  let price = seeds[ticker] || 100;
+  let price = SEED_PRICES[ticker] || 100;
   const data = [];
   const now = new Date();
   for (let i = days; i >= 0; i--) {
@@ -79,73 +118,54 @@ function getSignals(data) {
   return signals.slice(-8);
 }
 
-function callClaudeAI(ticker, data, signals) {
+async function callClaudeAI(ticker, data, signals) {
   const last = data[data.length - 1] || {};
   const prev = data[data.length - 2] || {};
-  const rsi = last.rsi;
-  const ma20 = last.ma20;
-  const ma50 = last.ma50;
-  const close = last.close;
+  const { rsi, ma20, ma50, close } = last;
   const change = close && prev.close ? close - prev.close : 0;
-  const changePct = prev.close ? (change / prev.close * 100).toFixed(2) : 0;
+  const changePct = prev.close ? +(change / prev.close * 100).toFixed(2) : 0;
 
   const buySigs = signals.filter(s => s.type === "BUY");
   const sellSigs = signals.filter(s => s.type === "SELL");
-
-  const lines = [];
-
-  // Xu hướng giá
-  const trend = change >= 0 ? "tăng" : "giảm";
-  lines.push(
-    `Cổ phiếu ${ticker} đang giao dịch ở mức ${close?.toFixed(2)}, ` +
-    `${trend} ${Math.abs(+changePct)}% so với phiên trước.`
-  );
-
-  // MA
-  if (ma20 && ma50) {
-    if (ma20 > ma50) {
-      lines.push(
-        `MA20 (${ma20.toFixed(2)}) đang nằm trên MA50 (${ma50.toFixed(2)}), ` +
-        `cho thấy xu hướng ngắn hạn đang tích cực hơn dài hạn.`
-      );
-    } else {
-      lines.push(
-        `MA20 (${ma20.toFixed(2)}) đang nằm dưới MA50 (${ma50.toFixed(2)}), ` +
-        `phản ánh áp lực bán trong ngắn hạn vẫn còn hiện diện.`
-      );
-    }
-  }
-
-  // RSI
-  if (rsi != null) {
-    if (rsi > 70) {
-      lines.push(`RSI ở mức ${rsi.toFixed(1)} — vùng quá mua, thị trường có thể sắp điều chỉnh.`);
-    } else if (rsi < 30) {
-      lines.push(`RSI ở mức ${rsi.toFixed(1)} — vùng quá bán, cổ phiếu có thể sắp phục hồi.`);
-    } else {
-      lines.push(`RSI ở mức ${rsi.toFixed(1)} — vùng trung tính, chưa có tín hiệu quá mua hay quá bán.`);
-    }
-  }
-
-  // Tín hiệu gần nhất
-  if (signals.length > 0) {
-    const latest = signals[signals.length - 1];
-    lines.push(`Tín hiệu kỹ thuật gần nhất: ${latest.reason} vào ngày ${latest.date} tại giá ${latest.price.toFixed(2)}.`);
-  } else {
-    lines.push(`Hiện chưa xuất hiện tín hiệu giao cắt MA rõ ràng, thị trường đang trong giai đoạn tích lũy.`);
-  }
-
-  // Khuyến nghị
-  let rec = "NẮM GIỮ";
   const buyScore = buySigs.length + (rsi != null && rsi < 35 ? 2 : 0) + (ma20 && ma50 && ma20 > ma50 ? 1 : 0);
   const sellScore = sellSigs.length + (rsi != null && rsi > 65 ? 2 : 0) + (ma20 && ma50 && ma20 < ma50 ? 1 : 0);
-  if (buyScore > sellScore + 1) rec = "MUA";
-  else if (sellScore > buyScore + 1) rec = "BÁN";
 
-  return Promise.resolve(lines.join(" ") + `\n\nKHUYẾN NGHỊ: ${rec}`);
+  let recommendation = "NẮM GIỮ";
+  if (buyScore > sellScore + 1) recommendation = "MUA";
+  else if (sellScore > buyScore + 1) recommendation = "BÁN";
+
+  const scoreDiff = Math.abs(buyScore - sellScore);
+  const confidence = Math.min(90, 50 + scoreDiff * 10);
+
+  const trend = change >= 0 ? "tăng" : "giảm";
+  const summary =
+    `Cổ phiếu ${ticker} đang giao dịch ở mức ${close?.toFixed(2)}, ${trend} ${Math.abs(changePct)}% so với phiên trước. ` +
+    (ma20 && ma50
+      ? ma20 > ma50
+        ? `MA20 (${ma20.toFixed(2)}) đang nằm trên MA50 (${ma50.toFixed(2)}), cho thấy xu hướng ngắn hạn tích cực hơn dài hạn.`
+        : `MA20 (${ma20.toFixed(2)}) đang nằm dưới MA50 (${ma50.toFixed(2)}), phản ánh áp lực bán trong ngắn hạn vẫn còn hiện diện.`
+      : "");
+
+  const reasons = [];
+  if (ma20 && ma50 && ma20 > ma50) reasons.push("MA20 cắt lên trên MA50, xu hướng ngắn hạn đang tích cực.");
+  if (ma20 && ma50 && ma20 < ma50) reasons.push("MA20 nằm dưới MA50, xu hướng ngắn hạn còn yếu.");
+  if (rsi != null && rsi < 30) reasons.push(`RSI ở mức ${rsi.toFixed(1)} — vùng quá bán, có khả năng phục hồi.`);
+  if (rsi != null && rsi > 70) reasons.push(`RSI ở mức ${rsi.toFixed(1)} — vùng quá mua, có thể sắp điều chỉnh.`);
+  if (signals.length > 0) {
+    const latest = signals[signals.length - 1];
+    reasons.push(`Tín hiệu kỹ thuật gần nhất: ${latest.reason} vào ngày ${latest.date}.`);
+  }
+  if (reasons.length === 0) reasons.push("Chưa có tín hiệu giao cắt MA hay RSI cực trị rõ ràng, thị trường đang tích lũy.");
+
+  const risks = [
+    "Dữ liệu sử dụng là dữ liệu mô phỏng, không phải giá giao dịch thực tế.",
+    "Phân tích chỉ dựa trên chỉ báo kỹ thuật (MA, RSI), chưa xét yếu tố cơ bản (báo cáo tài chính, tin tức, vĩ mô).",
+    "Đây không phải lời khuyên đầu tư — chỉ mang tính chất minh họa cho mục đích học tập.",
+  ];
+
+  await new Promise(r => setTimeout(r, 400));
+  return { recommendation, confidence, summary, reasons, risks };
 }
-
-const TICKERS = ["VNINDEX", "VIC", "VHM", "VCB", "HPG", "MWG"];
 
 function Badge({ type }) {
   return (
@@ -190,13 +210,129 @@ function CustomTooltip({ active, payload, label }) {
   );
 }
 
+function TickerSearch({ ticker, onSelect }) {
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const boxRef = useRef(null);
+
+  useEffect(() => {
+    const onClickOutside = (e) => {
+      if (boxRef.current && !boxRef.current.contains(e.target)) setOpen(false);
+    };
+    document.addEventListener("mousedown", onClickOutside);
+    return () => document.removeEventListener("mousedown", onClickOutside);
+  }, []);
+
+  const q = query.trim().toLowerCase();
+  const results = q
+    ? TICKERS.filter(t => t.code.toLowerCase().includes(q) || t.name.toLowerCase().includes(q))
+    : TICKERS;
+
+  const customCode = query.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const isKnownCode = TICKERS.some(t => t.code === customCode);
+  const showCustomOption = customCode.length >= 2 && customCode.length <= 10 && !isKnownCode;
+
+  const current = TICKERS.find(t => t.code === ticker);
+
+  const select = (code) => {
+    onSelect(code);
+    setQuery("");
+    setOpen(false);
+  };
+
+  const handleKeyDown = (e) => {
+    if (e.key === "Enter" && showCustomOption) select(customCode);
+  };
+
+  return (
+    <div ref={boxRef} style={{ position: "relative", width: "100%", maxWidth: 360 }}>
+      <div
+        onClick={() => setOpen(o => !o)}
+        style={{
+          display: "flex", alignItems: "center", gap: 10, cursor: "pointer",
+          background: C.card, border: `1px solid ${C.border}`,
+          borderRadius: 8, padding: "8px 12px",
+        }}
+      >
+        <span style={{ fontWeight: 800, color: C.accent, fontSize: 14 }}>{current?.code || ticker}</span>
+        <span style={{ fontSize: 12, color: C.muted, flex: 1 }}>{current?.name}</span>
+        <span style={{ fontSize: 10, color: C.muted }}>{open ? "▲" : "▼"}</span>
+      </div>
+
+      {open && (
+        <div style={{
+          position: "absolute", top: "calc(100% + 6px)", left: 0, right: 0, zIndex: 20,
+          background: C.surface, border: `1px solid ${C.border}`,
+          borderRadius: 10, boxShadow: "0 10px 30px rgba(0,0,0,0.4)",
+          overflow: "hidden",
+        }}>
+          <input
+            autoFocus
+            value={query}
+            onChange={e => setQuery(e.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder="Tìm mã có sẵn, hoặc gõ mã bất kỳ rồi nhấn Enter..."
+            style={{
+              width: "100%", boxSizing: "border-box",
+              background: C.bg, border: "none", borderBottom: `1px solid ${C.border}`,
+              padding: "10px 12px", color: C.text, fontSize: 13, outline: "none",
+            }}
+          />
+          <div style={{ maxHeight: 280, overflowY: "auto" }}>
+            {showCustomOption && (
+              <div
+                onClick={() => select(customCode)}
+                style={{
+                  display: "flex", alignItems: "center", gap: 10,
+                  padding: "9px 12px", cursor: "pointer",
+                  borderBottom: `1px solid ${C.border}`,
+                  background: C.accent + "12",
+                }}
+                onMouseEnter={e => e.currentTarget.style.background = C.accent + "22"}
+                onMouseLeave={e => e.currentTarget.style.background = C.accent + "12"}
+              >
+                <span style={{ fontWeight: 800, fontSize: 13, minWidth: 70, color: C.accent }}>{customCode}</span>
+                <span style={{ fontSize: 12, color: C.muted }}>↵ Nhấn Enter để chọn mã này (dữ liệu mô phỏng)</span>
+              </div>
+            )}
+            {results.length === 0 && !showCustomOption ? (
+              <div style={{ padding: 16, textAlign: "center", color: C.muted, fontSize: 13 }}>
+                Không tìm thấy mã phù hợp
+              </div>
+            ) : results.map(t => (
+              <div
+                key={t.code}
+                onClick={() => select(t.code)}
+                style={{
+                  display: "flex", alignItems: "center", gap: 10,
+                  padding: "9px 12px", cursor: "pointer",
+                  background: t.code === ticker ? C.accent + "18" : "transparent",
+                }}
+                onMouseEnter={e => e.currentTarget.style.background = t.code === ticker ? C.accent + "22" : C.card}
+                onMouseLeave={e => e.currentTarget.style.background = t.code === ticker ? C.accent + "18" : "transparent"}
+              >
+                <span style={{
+                  fontWeight: 800, fontSize: 13, minWidth: 70,
+                  color: t.code === ticker ? C.accent : C.text,
+                }}>{t.code}</span>
+                <span style={{ fontSize: 12, color: C.muted }}>{t.name}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function StockTrendApp() {
   const { user } = useAuth();
   const [searchParams] = useSearchParams();
   const [ticker, setTicker] = useState(searchParams.get("ticker") || "VCB");
   const [chartData, setChartData] = useState([]);
   const [signals, setSignals] = useState([]);
-  const [aiText, setAiText] = useState("");
+  const [aiResult, setAiResult] = useState(null);
+  const [aiError, setAiError] = useState("");
   const [aiLoading, setAiLoading] = useState(false);
   const [activeTab, setActiveTab] = useState("price");
   const [range, setRange] = useState(60);
@@ -206,7 +342,8 @@ export default function StockTrendApp() {
     const full = buildChartData(raw);
     setChartData(full);
     setSignals(getSignals(full));
-    setAiText("");
+    setAiResult(null);
+    setAiError("");
   }, [ticker]);
 
   const visible = chartData.slice(-range);
@@ -216,16 +353,17 @@ export default function StockTrendApp() {
   const changePct = prev.close ? (change / prev.close * 100) : 0;
   const lastRSI = last.rsi;
   const rsiColor = !lastRSI ? C.muted : lastRSI > 70 ? C.sell : lastRSI < 30 ? C.buy : C.warn;
-  const recommendation = aiText.match(/KHUYẾN NGHỊ:\s*(MUA|BÁN|NẮM GIỮ)/i)?.[1];
+  const recommendation = aiResult?.recommendation;
 
   const handleAI = useCallback(async () => {
     setAiLoading(true);
-    setAiText("");
+    setAiError("");
+    setAiResult(null);
     try {
-      const text = await callClaudeAI(ticker, chartData, signals);
-      setAiText(text);
-    } catch {
-      setAiText("❌ Lỗi kết nối API.");
+      const result = await callClaudeAI(ticker, chartData, signals);
+      setAiResult(result);
+    } catch (err) {
+      setAiError(err.message || "Lỗi kết nối API.");
     }
     setAiLoading(false);
   }, [ticker, chartData, signals]);
@@ -246,14 +384,6 @@ export default function StockTrendApp() {
     fontSize: 12, fontWeight: 600,
   });
 
-  const tickerStyle = (t) => ({
-    background: ticker === t ? C.accent : C.card,
-    color: ticker === t ? "#000" : C.muted,
-    border: `1px solid ${ticker === t ? C.accent : C.border}`,
-    borderRadius: 8, padding: "6px 14px", fontWeight: 700,
-    fontSize: 13, cursor: "pointer",
-  });
-
   return (
     <div style={{ background: C.bg, minHeight: "100vh", color: C.text, fontFamily: "'Inter','Segoe UI',sans-serif" }}>
       <Navbar />
@@ -261,11 +391,9 @@ export default function StockTrendApp() {
       {/* Ticker bar */}
       <div style={{
         background: C.surface, borderBottom: `1px solid ${C.border}`,
-        padding: "10px 24px", display: "flex", gap: 6, flexWrap: "wrap",
+        padding: "10px 24px",
       }}>
-        {TICKERS.map(t => (
-          <button key={t} onClick={() => setTicker(t)} style={tickerStyle(t)}>{t}</button>
-        ))}
+        <TickerSearch ticker={ticker} onSelect={setTicker} />
       </div>
 
       <div style={{ maxWidth: 1100, margin: "0 auto", padding: "20px 16px 40px" }}>
@@ -418,33 +546,66 @@ export default function StockTrendApp() {
                 {aiLoading ? "⏳ Đang phân tích..." : "🤖 Phân tích AI ngay"}
               </button>
 
-              {aiText && (
+              {aiError && (
+                <div style={{
+                  background: "#ff456018", border: `1px solid #ff456033`,
+                  borderRadius: 10, padding: "12px 16px", color: C.sell, fontSize: 13, marginBottom: 16,
+                }}>❌ {aiError}</div>
+              )}
+
+              {aiResult && (
                 <div style={{
                   background: C.card,
                   border: `1px solid ${recommendation === "MUA" ? "#00e39644" : recommendation === "BÁN" ? "#ff456044" : C.border}`,
                   borderRadius: 12, padding: 20,
                 }}>
-                  {recommendation && (
-                    <div style={{
-                      display: "inline-flex", alignItems: "center", gap: 8,
-                      background: recommendation === "MUA" ? "#00e39622" : recommendation === "BÁN" ? "#ff456022" : "#f4b94222",
-                      color: recommendation === "MUA" ? C.buy : recommendation === "BÁN" ? C.sell : C.warn,
-                      border: `1px solid ${recommendation === "MUA" ? "#00e39644" : recommendation === "BÁN" ? "#ff456044" : "#f4b94244"}`,
-                      borderRadius: 24, padding: "4px 16px",
-                      fontWeight: 800, fontSize: 13, marginBottom: 14,
-                    }}>
-                      {recommendation === "MUA" ? "▲ KHUYẾN NGHỊ: MUA"
-                        : recommendation === "BÁN" ? "▼ KHUYẾN NGHỊ: BÁN"
-                        : "◼ KHUYẾN NGHỊ: NẮM GIỮ"}
+                  <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 14, flexWrap: "wrap" }}>
+                    {recommendation && (
+                      <div style={{
+                        display: "inline-flex", alignItems: "center", gap: 8,
+                        background: recommendation === "MUA" ? "#00e39622" : recommendation === "BÁN" ? "#ff456022" : "#f4b94222",
+                        color: recommendation === "MUA" ? C.buy : recommendation === "BÁN" ? C.sell : C.warn,
+                        border: `1px solid ${recommendation === "MUA" ? "#00e39644" : recommendation === "BÁN" ? "#ff456044" : "#f4b94244"}`,
+                        borderRadius: 24, padding: "4px 16px",
+                        fontWeight: 800, fontSize: 13,
+                      }}>
+                        {recommendation === "MUA" ? "▲ KHUYẾN NGHỊ: MUA"
+                          : recommendation === "BÁN" ? "▼ KHUYẾN NGHỊ: BÁN"
+                          : "◼ KHUYẾN NGHỊ: NẮM GIỮ"}
+                      </div>
+                    )}
+                    {aiResult.confidence != null && (
+                      <div style={{ fontSize: 12, color: C.muted }}>
+                        Độ tin cậy: <b style={{ color: C.text }}>{aiResult.confidence}%</b>
+                      </div>
+                    )}
+                  </div>
+
+                  <div style={{ fontSize: 14, lineHeight: 1.8, color: C.text, marginBottom: 16 }}>
+                    {aiResult.summary}
+                  </div>
+
+                  {aiResult.reasons?.length > 0 && (
+                    <div style={{ marginBottom: 16 }}>
+                      <div style={{ fontSize: 12, fontWeight: 700, color: C.buy, marginBottom: 8 }}>✓ Lý do hỗ trợ</div>
+                      <ul style={{ margin: 0, paddingLeft: 20, fontSize: 13, color: C.text, lineHeight: 1.8 }}>
+                        {aiResult.reasons.map((r, i) => <li key={i}>{r}</li>)}
+                      </ul>
                     </div>
                   )}
-                  <div style={{ fontSize: 14, lineHeight: 1.8, color: C.text, whiteSpace: "pre-wrap" }}>
-                    {aiText.replace(/KHUYẾN NGHỊ:\s*(MUA|BÁN|NẮM GIỮ)/i, "").trim()}
-                  </div>
+
+                  {aiResult.risks?.length > 0 && (
+                    <div>
+                      <div style={{ fontSize: 12, fontWeight: 700, color: C.warn, marginBottom: 8 }}>⚠ Rủi ro cần lưu ý</div>
+                      <ul style={{ margin: 0, paddingLeft: 20, fontSize: 13, color: C.text, lineHeight: 1.8 }}>
+                        {aiResult.risks.map((r, i) => <li key={i}>{r}</li>)}
+                      </ul>
+                    </div>
+                  )}
                 </div>
               )}
 
-              {!aiText && !aiLoading && (
+              {!aiResult && !aiLoading && !aiError && (
                 <div style={{
                   color: C.muted, textAlign: "center", padding: 40,
                   border: `1px dashed ${C.border}`, borderRadius: 12,

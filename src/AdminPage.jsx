@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react"
 import { useAuth } from "./AuthContext"
-import { supabase } from "./supabase"
+import { apiFetch } from "./api"
 import Navbar from "./Navbar"
 
 const C = {
@@ -12,22 +12,28 @@ const C = {
 export default function AdminPage() {
   const { user } = useAuth()
   const [profiles, setProfiles] = useState([])
+  const [visits, setVisits] = useState(null)
   const [loading, setLoading] = useState(true)
   const [deleting, setDeleting] = useState(null)
 
   const fetchProfiles = async () => {
     setLoading(true)
-    const { data } = await supabase.from("profiles").select("*").order("created_at", { ascending: true })
-    setProfiles(data || [])
+    const { users } = await apiFetch("/api/admin/users")
+    setProfiles((users || []).map(u => ({ ...u, is_admin: u.id === 1 })))
     setLoading(false)
   }
 
-  useEffect(() => { fetchProfiles() }, [])
+  const fetchVisits = async () => {
+    const data = await apiFetch("/api/admin/visits")
+    setVisits(data)
+  }
+
+  useEffect(() => { fetchProfiles(); fetchVisits() }, [])
 
   const handleDelete = async (id, username) => {
     if (!confirm(`Xóa tài khoản "${username}"?`)) return
     setDeleting(id)
-    await supabase.from("profiles").delete().eq("id", id)
+    await apiFetch(`/api/admin/users/${id}`, { method: "DELETE" })
     setDeleting(null)
     fetchProfiles()
   }
@@ -54,6 +60,8 @@ export default function AdminPage() {
                 { label: "Tổng tài khoản", value: profiles.length, icon: "👥", color: C.accent },
                 { label: "Đăng ký hôm nay", value: todayCount, icon: "🆕", color: C.buy },
                 { label: "Admin", value: profiles.filter(p => p.is_admin).length, icon: "🛡️", color: C.purple },
+                { label: "Tổng lượt truy cập", value: visits?.total ?? "...", icon: "📊", color: C.blue },
+                { label: "Truy cập hôm nay", value: visits?.todayCount ?? "...", icon: "📈", color: C.buy },
               ].map(s => (
                 <div key={s.label} style={{
                   background: C.card, border: `1px solid ${C.border}`,
